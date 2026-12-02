@@ -561,6 +561,19 @@ h3 {
 #block-block-article-accueil .card-title {
   margin-bottom: 10px;
 }
+#block-block-article-accueil img.youtube {
+  object-fit: cover;
+}
+@media (min-width: 992px) {
+  #block-block-article-accueil img.youtube {
+    height: 170px;
+  }
+}
+@media (min-width: 1200px) {
+  #block-block-article-accueil img.youtube {
+    height: 205px;
+  }
+}
 
 .view-articles-content {
   font-size: 14px;
