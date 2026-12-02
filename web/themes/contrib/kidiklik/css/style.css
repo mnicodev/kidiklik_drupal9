@@ -576,6 +576,16 @@ h3 {
 }
 .view-articles-content .field-content img {
   width: 100%;
+}
+@media (min-width: 1200px) {
+  .view-articles-content .field-content img {
+    width: 254px;
+    height: 133px;
+    object-fit: cover;
+    object-position: center;
+  }
+}
+.view-articles-content .field-content img {
   border-radius: 0;
 }
 .view-articles-content .field-content h5 {
@@ -1489,6 +1499,7 @@ section .block .block-title {
   background-position: center;
   background: #000;
   text-align: center;
+  position: relative;
 }
 @media (min-width: 1200px) {
   .diaporama .views-field-nothing {
@@ -1501,11 +1512,13 @@ section .block .block-title {
 }
 @media (max-width: 992px) {
   .diaporama {
-    /*    height: 400px; */
     background: #000;
   }
   .diaporama img {
-    width: 100% !important;
+    max-height: 426px;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 }
 @media (min-width: 992px) {
@@ -1514,15 +1527,11 @@ section .block .block-title {
     max-height: 305px;
   }
   .diaporama .view-field-nothing {
-    height: 330px;
-  }
-}
-@media (min-width: 1200px) {
-  .diaporama {
-    background: #db2a24;
     max-height: 305px;
   }
-  .diaporama .view-field-nothing {
+  .diaporama img {
+    object-fit: cover;
+    object-position: center;
     max-height: 305px;
   }
 }
@@ -2441,9 +2450,6 @@ div.user-register .user-register-form .field--name-field-interet fieldset .field
   font-size: 16px;
 }
 
-.img {
-  position: relative;
-}
 .img span {
   position: absolute;
   z-index: 10;
