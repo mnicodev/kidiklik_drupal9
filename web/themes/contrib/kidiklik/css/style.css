@@ -592,18 +592,24 @@ h3 {
   overflow: hidden;
   box-shadow: 0px 3px 5px rgba(125, 125, 125, 0.5);
 }
-.view-articles-content .field-content img {
+.view-articles-content .field-content img.youtube {
   width: 100%;
 }
+@media (max-width: 768px) {
+  .view-articles-content .field-content img.youtube {
+    max-height: 380px;
+    object-fit: cover;
+  }
+}
 @media (min-width: 1200px) {
-  .view-articles-content .field-content img {
+  .view-articles-content .field-content img.youtube {
     width: 254px;
     height: 133px;
     object-fit: cover;
     object-position: center;
   }
 }
-.view-articles-content .field-content img {
+.view-articles-content .field-content img.youtube {
   border-radius: 0;
 }
 .view-articles-content .field-content h5 {
