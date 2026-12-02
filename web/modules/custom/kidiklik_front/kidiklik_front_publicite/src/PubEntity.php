@@ -5,6 +5,8 @@ namespace Drupal\kidiklik_front_publicite;
 use Drupal\node\Entity\Node;
 use Drupal\image\Entity\ImageStyle;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Cache\Cache;
+use Drupal\Core\Database\Connection;
 
 class PubEntity {
 
@@ -88,12 +90,21 @@ class PubEntity {
 
     public function build()  {
         $rs = $this->query();
-        
+        $database = \Drupal::database();
+
         foreach ($rs as $item) {
-		$node = Node::load($item->nid);
-		$cpt = (int)$node->get('field_compteur_affichage')->value;
-		$node->__set('field_compteur_affichage', ++$cpt);
-		$node->save();
+          // Incrément atomique directement en base, sans charger le node,
+          // sur le même principe que CompteurClickController::addClick().
+          $database->update('node__field_compteur_affichage')
+            ->expression('field_compteur_affichage_value', 'field_compteur_affichage_value + 1')
+            ->condition('entity_id', $item->nid)
+            ->condition('deleted', 0)
+            ->execute();
+
+          // Invalide le cache du node pour rafraîchir l'affichage.
+          Cache::invalidateTags(['node:' . $item->nid]);
+
+          $node = Node::load($item->nid);
             //$node->get("field_image")->first()->getValue()
             $fid = current($node->get("field_image")->getValue())["target_id"];
             if (!empty($fid)) {
