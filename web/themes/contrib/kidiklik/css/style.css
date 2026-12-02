@@ -561,6 +561,10 @@ h3 {
 #block-block-article-accueil .card-title {
   margin-bottom: 10px;
 }
+#block-block-article-accueil img {
+  width: 100%;
+  height: 100%;
+}
 #block-block-article-accueil img.youtube {
   object-fit: cover;
   width: 100%;
