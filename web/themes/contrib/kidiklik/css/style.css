@@ -563,6 +563,7 @@ h3 {
 }
 #block-block-article-accueil img.youtube {
   object-fit: cover;
+  width: 100%;
 }
 @media (min-width: 992px) {
   #block-block-article-accueil img.youtube {
