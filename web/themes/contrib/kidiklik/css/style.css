@@ -1492,7 +1492,7 @@ section .block .block-title {
 }
 @media (min-width: 1200px) {
   .diaporama .views-field-nothing {
-    /*height: 300px;*/
+    max-height: 305px;
   }
 }
 .diaporama .views-field-nothing {
@@ -1501,7 +1501,7 @@ section .block .block-title {
 }
 @media (max-width: 992px) {
   .diaporama {
-    /*max-height: 375px;*/
+    /*    height: 400px; */
     background: #000;
   }
   .diaporama img {
@@ -1511,7 +1511,7 @@ section .block .block-title {
 @media (min-width: 992px) {
   .diaporama {
     background: #db2a24;
-    height: 330px;
+    max-height: 305px;
   }
   .diaporama .view-field-nothing {
     height: 330px;
@@ -1520,10 +1520,10 @@ section .block .block-title {
 @media (min-width: 1200px) {
   .diaporama {
     background: #db2a24;
-    height: 350px;
+    max-height: 305px;
   }
   .diaporama .view-field-nothing {
-    height: 350px;
+    max-height: 305px;
   }
 }
 .diaporama {
