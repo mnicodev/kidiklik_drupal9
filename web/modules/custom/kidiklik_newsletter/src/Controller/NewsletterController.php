@@ -234,10 +234,10 @@ class NewsletterController extends ControllerBase
         $img = null;
 
       if ($bloc !== null) {
-          if($bloc->hasField('field_nid_bloc')) {
-              $nid_bloc = $bloc->get('field_nid_bloc')->getValue()[0] ?? null;
-              if($nid_bloc !== null) {
+          if($bloc->hasField('field_nid_bloc') && $nid_bloc = $bloc->get('field_nid_bloc')->getValue()[0] ?? null !== null) {
+
                   $mise_en_avant = Node::Load($nid_bloc['value']);
+
                   $video = $mise_en_avant->get('field_video')->getValue()[0] ?? null;
                   $img = $mise_en_avant->get('field_image')->getValue()[0] ?? null;
                   if($video !== null) {
@@ -248,7 +248,6 @@ class NewsletterController extends ControllerBase
                   } else {
                       $url_image=null;
                   }
-              }
         
 
           
