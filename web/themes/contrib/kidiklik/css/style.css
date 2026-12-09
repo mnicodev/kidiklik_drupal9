@@ -1541,8 +1541,9 @@ section .block .block-title {
   .diaporama img {
     max-height: 426px;
     width: 100%;
-    height: 100%;
+    height: max-content;
     object-fit: cover;
+    object-position: center;
   }
 }
 @media (min-width: 992px) {
