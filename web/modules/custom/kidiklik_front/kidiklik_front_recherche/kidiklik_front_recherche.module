@@ -1,0 +1,767 @@
+<?php
+
+/**
+ * @file
+ * Contains kidiklik_front_recherche.module.
+ */
+
+use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\views\Views;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+
+/**
+ * Implements hook_help().
+ */
+function kidiklik_front_recherche_help($route_name, RouteMatchInterface $route_match)
+{
+  switch ($route_name) {
+    // Main module help for the kidiklik_front_recherche module.
+    case 'help.page.kidiklik_front_recherche':
+      $output = '';
+      $output .= '<h3>' . t('About') . '</h3>';
+      $output .= '<p>' . t('Kidiklik console de recherche') . '</p>';
+      return $output;
+
+    default:
+  }
+}
+
+/**
+ * Implements hook_theme().
+ */
+function kidiklik_front_recherche_theme()
+{
+  return [
+    'kidiklik_front_recherche' => [
+      'render element' => 'children',
+    ],
+  ];
+}
+
+
+function kidiklik_front_recherche_form_views_exposed_form_alter(&$form, FormStateInterface $form_state, $form_id)
+{
+
+  /** formulaire de recherche */
+  if ($form['#id'] == "views-exposed-form-activites-recherche-activites") {
+    $form["#attached"]["library"][] = "kidiklik_front_recherche/kidiklik_front_recherche.actions";
+    $database = \Drupal::database();
+    $query = $database->query("select * from villes where code_postal like '" . get_departement() . "%' order by commune");
+    $villes = $query->fetchAll();
+
+    $categories = \Drupal::entityTypeManager()->getStorage("taxonomy_term")->loadByProperties([
+      "vid" => "rubriques_activite",
+      "parent" => 0,
+      "status" => 1
+    ]);
+    $user_role = \Drupal::currentUser()->getAccount()->getRoles();
+    $kidiklik_service = \Drupal::service('kidiklik.service');
+
+    $output = null;
+    $list_cat = [];
+    $list_cat['All'] = 'Choisissez votre sortie ...';
+    foreach ($categories as $cat) {
+      $sous_categories = \Drupal::entityTypeManager()->getStorage("taxonomy_term")->loadByProperties([
+        "vid" => "rubriques_activite",
+        "parent" => $cat->Id(),
+        "status" => 1,
+        "field_departement" => get_term_departement()
+      ]);
+
+      $list_cat[$cat->Id()] = $cat->getName();
+      if (!empty($sous_categories)) {
+        foreach ($sous_categories as $sc) {
+          $list_cat[$sc->Id()] = "- " . $sc->getName();
+        }
+      }
+    }
+    $form['field_rubriques_activite_target_id']['#options'] = $list_cat;
+
+    //$form['field_rubriques_activite_target_id']['#title'] = 'Activité';
+
+
+    $geoloc = \Drupal::request()->get('geoloc');
+    preg_match('/(.*)_(.*)/', $geoloc, $results);
+
+    if($results[1] === 'id') {
+      $info_ville = \Drupal::service('kidiklik.service')->searchVilleById($results[2] ?? null);
+      $dep = str_pad((int)($info_ville->code_postal / 1000), 2, '0', STR_PAD_LEFT);
+      $text = sprintf('%s (%s)', $info_ville->commune, $dep);
+      $id = sprintf('id_%s', $info_ville->id_ville);
+    }else if($results[1] === 'd') {
+      $text = sprintf('%s', $results[2]);
+      $id = sprintf('d_%s', $results[2]);
+    }
+
+    $form['geoloc'] = [
+      "#type" => "select",
+      '#value' => \Drupal::request()->get('lieu'),
+      '#attributes' => [
+        'placeholder' => 'Où ?',
+        'id' => 'geoloc',
+        'data-save-text' => $text ?? null,
+        'data-save-id' => $id ?? null,
+        //'multiple' => '',
+        //'name' => 'geoloc[]'
+      ],
+      "#weight" => -7,
+      /*'#prefix' => '<div id="wrapper-search">',
+      '#suffix' => '</div>',
+      'widget' => [
+        "#ajax" => [
+          "callback" => "getCommunes",
+          "event" => "change",
+          "wrapper" => "edit-lieu",
+        ]
+      ]*/
+    ];
+    /*$form['lieu'] = [
+      '#type' => 'hidden',
+      '#value' => \Drupal::request()->get('lieu'),
+      '#attributes' => [
+        'id' => 'lieu'
+      ]
+    ];*/
+
+    $options[''] = 'Filtrer par zone';
+    $options['Géolocalisé'] = [
+      'geo' => 'Autour de moi',
+    ];
+    foreach ($villes as $ville) {
+      $options['Par ville'][$ville->commune] = $ville->commune;
+    }
+    /*$form['ville'] = [
+      "#type" => "select",
+      "#title" => "Où ?",
+      "#options" => $options,
+      "#weight" => -9
+    ];*/
+    //$form['field_rubriques_activite_target_id']["#weight"] = -10;
+
+    $form['quand'] = [
+      "#type" => "select",
+      //"#title" => "Quand ?",
+      "#options" => [
+        "" => "Quand ?",
+        "now" => "Aujourd'hui",
+        "mercredi" => "Ce mercredi",
+        "wd" => "Ce week-end",
+        "semaine" => "Cette semaine",
+        "date" => "Par date"
+      ],
+      "#weight" => -8
+    ];
+
+
+    unset($form['thematiques']['#options']['All']);
+    $options = $form['thematiques']['#options'];
+    $output = [];
+    for ($i = 0; $i < 3; $i++) {
+      $output[] = current($options);
+      next($options);
+    }
+    $options = array_merge(['All' => implode(', ', $output) . '...'], $options);
+    $form['thematiques']['#options'] = $options;
+    $form['thematiques']['#default_value'] = $output;
+
+    unset($form['vacances']['#options']['All']);
+    $options = $form['vacances']['#options'];
+    $output = [];
+    for ($i = 0; $i < 3; $i++) {
+      $output[] = current($options);
+      next($options);
+    }
+    $options = array_merge(['All' => implode(', ', $output) . '...'], $options);
+    $form['vacances']['#options'] = $options;
+    $form['vacances']['#default_value'] = $output;
+
+    unset($form['tranches_ages']['#options']['All']);
+    $options = $form['tranches_ages']['#options'];
+
+    $options = array_merge(['All' => "Pour quel âge ?"], $options);
+    $form['tranches_ages']['#options'] = $options;
+    $form['tranches_ages']['#default_value'] = $output;
+
+    // TRI des champs
+    if(in_array('administrateur_de_departement', $user_role) || in_array('administrator', $user_role)) {
+      $form['date_debut']["#weight"] = -16;
+      $form['date_fin']["#weight"] = -15;
+
+      $form['geoloc']["#weight"] = -17;
+      $form['quand']["#weight"] = -18;
+      $form['search']['#weight'] = -19;
+      $form['field_rubriques_activite_target_id']['#weight'] = -20;
+      $form['thematiques']["#weight"] = -8;
+      $form['tranches_ages']["#weight"] = -10;
+      $form['vacances']['#weight'] = -9;
+    } else {
+      $form['date_debut']["#weight"] = -7;
+      $form['date_fin']["#weight"] = -6;
+      $form['tranches_ages']["#weight"] = -8;
+      $form['geoloc']["#weight"] = -9;
+      $form['quand']["#weight"] = -10;
+      $form['search']['#weight'] = -5;
+      /*unset($form['vacances']);
+      unset($form['thematiques']);*/
+      //unset($form['field_rubriques_activite_target_id']);
+    }
+    if(\Drupal::currentUser()->getAccount()->isAnonymous() === true) {
+      $form['thematiques']['#prefix'] = '<div class="hidden">';
+      $form['thematiques']['#suffix'] = '</div>';
+      $form['vacances']['#prefix'] = '<div class="hidden">';
+      $form['vacances']['#suffix'] = '</div>';
+      $form['field_rubriques_activite_target_id']['#prefix'] = '<div class="hidden">';
+      $form['field_rubriques_activite_target_id']['#suffix'] = '</div>';
+
+      //$form["#attached"]["library"][] = "kidiklik_front_recherche/kidiklik_front_recherche.styles";
+    }
+
+    $form["#validate"][] = '_validate_form';
+
+  }
+
+}
+
+function _validate_form(array $form, FormStateInterface $form_state) {
+  if($form['#id'] === 'views-exposed-form-activites-recherche-activites') {
+    
+    $geoloc = $form['geoloc']['#value'] ?? \Drupal::request()->query->get("geoloc");
+    $results = \Drupal::service('kidiklik.service')->paramsVillesIsValid($geoloc);
+    if(empty($results)) {
+      $response = new RedirectResponse(base_path());
+      $response->send();      exit;
+    }
+  }
+  
+  //
+}
+
+function getCommunes(array &$form, FormStateInterface $form_state)
+{
+  $response = new AjaxResponse();
+  $response->addCommand(
+    new HtmlCommand(
+      '#wrapper-search',
+      '<div class="my_top_message">' . t('The results is @result') . '</div>'),
+    );
+  return $response;
+
+}
+
+function kidiklik_front_recherche_views_query_alter(Drupal\views\ViewExecutable $view, Drupal\views\Plugin\views\query\QueryPluginBase $query)
+{
+  $kserv = \Drupal::service('kidiklik.service');
+  $rule_search = \Drupal::service('kidiklik.service')->getSqlRuleSearch($view->current_display);
+
+  /**
+   * PAGE CONSOLE DE RECHERCHE
+   */
+  if ($view->current_display == "recherche_activites") {
+    try {
+
+      $query->distinct = true;
+      $query->groupby[] = 'nid';
+      $kidiklik_service = \Drupal::service('kidiklik.service');
+      /*
+      on teste si la geoloc est une ville ou un departement
+      */
+      $ou = \Drupal::request()->query->get("geoloc");
+     
+      if($kidiklik_service->paramsVillesIsValid($ou)) {
+        preg_match('/(.*)_(.*)/', $ou, $results);
+        if(!empty($results)) {
+          if($results[1] === 'id') {
+            $id_ville = $results[2] ?? null;
+          } else if($results[1] === 'd') {
+            $dep = $results[2] ?? null;
+          }
+        } 
+      }else {
+        $response = new RedirectResponse(base_path());
+        $response->send();        exit;
+      }
+      
+      
+
+      if(!empty($rubrique = \Drupal::request()->get('field_rubriques_activite_target_id')) &&
+      \Drupal::currentUser()->getAccount()->isAnonymous() === true) {
+
+        /*$configuration = array(
+          'type' => 'INNER',
+          'table' => 'node__field_rubriques_activite',
+          'field' => 'entity_id',
+          'left_table' => 'node_field_data',
+          'left_field' => 'nid',
+          'operator' => '=',
+        );
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('rubriques_activite', $join, 'node_field_data');
+        $query->addTable('node__field_rubriques_activite', $rel, $join, 'rubriques_activite');
+        $query->addWhere('10', 'rubriques_activite.field_rubriques_activite_target_id', $rubrique, '=');*/
+      }
+
+      $quand = \Drupal::request()->get("quand");
+  //    $search = explode(' ', trim(\Drupal::request()->get("search")));
+      $keywords = trim(\Drupal::request()->get("search"));
+      $ref_adherent = \Drupal::request()->get("ref_adh") ?? \Drupal::request()->get("ref_adherent") ?? null;
+
+      if (!empty(\Drupal::request()->get("ref_adh"))) {
+        $query->where[1]['conditions'][1]['value'] = ['agenda'];
+      }
+      if (!empty($ref_adherent) && $view->current_display !== "search_event") {
+        $configuration = array(
+          'type' => 'INNER',
+          'table' => 'node__field_adherent',
+          'field' => 'entity_id',
+          'left_table' => 'node_field_data',
+          'left_field' => 'nid',
+          'operator' => '=',
+        );
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('node__field_adherent', $join, 'node__field_adherent');
+        $query->addTable('node__field_adherent', $rel, $join, 'node__field_adherent');
+        $query->addWhere('', 'node__field_adherent.field_adherent_target_id', $ref_adherent, '=');
+      }
+
+      if (!empty($keywords)) {
+        // unset($query->where[1]["conditions"][count($query->where[1]["conditions"]) - 1]);
+        //   unset($query->where[5]["conditions"][1]);
+        $query->where[5]["conditions"][1]['value'] = addslashes('%' . $keywords . '%');
+        $query->where[5]["conditions"][2]['value'] = addslashes('%' . htmlentities($keywords) . '%');
+        /*$configuration = array(
+          'type' => 'INNER',
+          'table' => 'node__field_resume',
+          'field' => 'entity_id',
+          'left_table' => 'node_field_data',
+          'left_field' => 'nid',
+          'operator' => '=',
+        );
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('node__field_resume', $join, 'node_field_data');
+        $query->addTable('node__field_resume', $rel, $join, 'node__field_resume');
+        $query->addWhere(30, 'node__field_resume.field_resume_value', '%' . $keywords . '%', 'like');
+        /    $query->addWhere(30, 'title', '%' . $keywords . '%', 'like');*/
+        /*foreach($keywords as $item) {
+          if(!empty($item) && strlen($item) > 3) {
+            $query->addWhere(3, 'field_body.body_value', '%' . $item . '%', 'like');
+            $query->addWhere(3, 'title', '%' . $item . '%', 'like');
+
+          }
+        }*/
+        //$query->where[30]['type'] = 'OR';
+        // ksm($query->where);
+        //    kint($query->query()->__toString());
+      } else {
+        unset($query->where[5]);
+      }
+      /*$configuration = array(
+        'type' => 'inner',
+        'table' => 'node__field_ville_save',
+        'field' => 'entity_id',
+        'left_table' => 'node_field_data',
+        'left_field' => 'nid',
+        'operator' => '=',
+      );
+
+      $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+      $rel = $query->addRelationship('ville_save', $join, 'node_field_data');
+      $query->addTable('node__field_ville_save', $rel, $join, 'ville_save');
+      $configuration = array(
+        'type' => 'inner',
+        'table' => 'villes',
+        'field' => 'commune',
+        'left_table' => 'ville_save',
+        'left_field' => 'field_ville_save_value',
+        'operator' => '=',
+      );
+      $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+      $rel = $query->addRelationship('villes', $join, 'villes');
+      $query->addTable('villes',  $rel, $join);
+
+
+
+      $formula_math = '(acos( SIN(47.811 * PI() / 180) * SIN(lat * PI() / 180) + COS(47.811 * PI() / 180) * COS(lat * PI() / 180) * COS( (1.81743 - lng) * PI() / 180 ) ) * 6371)';
+      $query->addField(null, $formula_math,'gps');
+      $query->addOrderBy(null, null, 'asc', 'gps');*/
+      //$query->addHavingExpression('gps', (int)$limit_distance, '<');
+      //$query->addWhere('11', 'gps',20, '<');
+      /*
+      RECHERCHE GEO
+      */
+      if (!empty($ou)) {
+        /* on fait la jointure de la ville */
+        $configuration = array(
+          'type' => 'inner',
+          'table' => 'node__field_ville_save',
+          'field' => 'entity_id',
+          'left_table' => 'node_field_data',
+          'left_field' => 'nid',
+          'operator' => '=',
+        );
+
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('ville_save', $join, 'node_field_data');
+        $query->addTable('node__field_ville_save', $rel, $join, 'ville_save');
+        /* FIN JOINTURE */
+
+        
+        $limit_distance = \Drupal::request()->get('ld') ?? 20;
+        if(!is_numeric($limit_distance)) {
+          $limit_distance = 20;
+        }
+        $limit_nb_content = 0;
+
+        /*
+        on va tester la présence de contenus dans le cas d'une ville
+        */
+
+
+        $database = \Drupal::database();
+
+
+        /*
+        * recherche du bon nom d'une ville
+        */
+        $info_ville = $kidiklik_service->searchVilleById($id_ville ?? null);
+
+        /* pas de resultats, on recherche dans le cas où l'utilisateur aurait saisie un code postal */
+        if ($info_ville === false) {
+          $info_ville = $kidiklik_service->searchFromCp($dep);
+        }
+
+        /* LA VILLE EXISTE */
+        if ($info_ville !== false) {
+
+          $ou = $info_ville->commune;
+
+          /* ON RECHERCHE SI IL Y A BIEN DES EVENEMENTS */
+          $seach_event = Views::getView("activites");
+          $seach_event->setDisplay("search_by_city");
+          $seach_event->setArguments([$kidiklik_service->getTermDepartement(), $ou]);
+          $seach_event->execute();
+          $count_event = $seach_event->total_rows;
+
+          $ou_search = [
+            'ville' => $ou
+          ];
+
+          /* SI PAS EVENT, ON RECHERCHE DANS LE DEP */
+          if ($count_event <= $limit_nb_content) {
+            $ou = $info_ville->code_postal;
+            /* ON RECHERCHE AVEC LE CODE POSTAL */
+            $seach_event = Views::getView("activites");
+            $seach_event->setDisplay("search_by_cp");
+            $seach_event->setArguments([$kidiklik_service->getTermDepartement(), $ou]);
+            $seach_event->execute();
+            $count_event = $seach_event->total_rows;
+
+
+
+
+            /* SI PAS AVEC LE CP, ON RECHERCHE AUTOUR D'UNE DISTANCE */
+            if ($count_event <= $limit_nb_content) {
+
+
+              $sql = 'select distinct code_postal,(acos( SIN(:lat * PI() / 180) * SIN(lat * PI() / 180) + COS(:lat * PI() / 180) * COS(lat * PI() / 180) * COS( (:lng - lng) * PI() / 180 ) ) * 6371) as distance
+                  from villes v
+                  having distance < :limit_distance
+                  order by distance';
+
+              $query_calc = $database->query($sql, [
+                ':lat' => $info_ville->lat,
+                ':lng' => $info_ville->lng,
+                ':limit_distance' => $limit_distance
+              ]);
+              $results = $query_calc->fetchAll();
+
+              foreach ($results as $ville) {
+                $villes[] = $ville->code_postal;
+              }
+
+              $ou_search = [
+                'distance' => $villes
+              ];
+
+
+            } else {
+              $ou_search = [
+                'cp' => $info_ville->code_postal
+              ];
+            }
+          }
+
+
+          /**/
+        } // FIN IF INFO_VILLE !== FALSE
+
+
+
+        /* ON APPLIQUE LES SOLUTIONS DE RECHERCHE */
+        if(isset($ou_search['ville'])) {
+          $configuration = array(
+            'type' => 'INNER',
+            'table' => 'node__field_departement',
+            'field' => 'entity_id',
+            'left_table' => 'node_field_data',
+            'left_field' => 'nid',
+            'operator' => '=',
+          );
+
+          $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+          $rel = $query->addRelationship('field_dep', $join, 'node_field_data');
+          $query->addTable('node__field_departement', $rel, $join, 'field_dep');
+          $query->addWhere('3', 'field_dep.field_departement_target_id', $kidiklik_service->getTermDepartement(), '=');
+          $query->addWhere('10', 'ville_save.field_ville_save_value', $ou_search['ville'] . '%', 'like');
+        } else if(isset($ou_search['cp'])) {
+          $configuration = array(
+            'type' => 'INNER',
+            'table' => 'node__field_departement',
+            'field' => 'entity_id',
+            'left_table' => 'node_field_data',
+            'left_field' => 'nid',
+            'operator' => '=',
+          );
+
+          $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+          $rel = $query->addRelationship('field_dep', $join, 'node_field_data');
+          $query->addTable('node__field_departement', $rel, $join, 'field_dep');
+
+          $query->addWhere('3', 'field_dep.field_departement_target_id', $kidiklik_service->getTermDepartement(), '=');
+
+          $query->addWhere('10', 'ville_save.field_ville_save_value', $ou_search['cp'] . '%', 'like');
+
+          $configuration = array(
+            'type' => 'INNER',
+            'table' => 'node__field_code_postal',
+            'field' => 'entity_id',
+            'left_table' => 'node_field_data',
+            'left_field' => 'nid',
+            'operator' => '=',
+          );
+
+          $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+          $rel = $query->addRelationship('field_cp', $join, 'node_field_data');
+          $query->addTable('node__field_code_postal', $rel, $join, 'field_cp');
+
+          $query->addWhere('10', 'field_cp.field_code_postal_value', $ou_search['cp'] . '%', 'like');
+          $query->where[10]['type'] = 'OR';
+        } else if(isset($ou_search['distance'])) {
+          /* ON AJOUTE LA JOINTURE POUR LE GPS */
+          /*$configuration = array(
+            'type' => 'inner',
+            'table' => 'villes',
+            'field' => 'commune',
+            'left_table' => 'ville_save',
+            'left_field' => 'field_ville_save_value',
+            'operator' => '=',
+          );
+          $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+          $rel = $query->addRelationship('villes', $join, 'villes');
+          $query->addTable('villes',  $rel, $join);
+
+
+          $formula_math = '(acos( SIN('.$info_ville->lat.' * PI() / 180) * SIN(lat * PI() / 180) + COS('.$info_ville->lat.' * PI() / 180) * COS(lat * PI() / 180) * COS( ('.$info_ville->lng.' - lng) * PI() / 180 ) ) * 6371)';
+          $query->addField(null, $formula_math,'gps');
+          $query->addOrderBy(null, null, 'asc', 'gps');*/
+          //$query->addHavingExpression('gps', $limit_distance, '<');
+          //kint($query);exit;
+          /* FIN */
+
+          $configuration = array(
+            'type' => 'INNER',
+            'table' => 'node__field_code_postal',
+            'field' => 'entity_id',
+            'left_table' => 'node_field_data',
+            'left_field' => 'nid',
+            'operator' => '=',
+          );
+
+          $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+          $rel = $query->addRelationship('field_cp', $join, 'node_field_data');
+          $query->addTable('node__field_code_postal', $rel, $join, 'field_cp');
+
+          $query->addWhere('10', 'field_cp.field_code_postal_value', $ou_search['distance'], 'in');
+        }
+
+
+
+      } else { //  PAS CRITERE OU
+        $configuration = array(
+          'type' => 'INNER',
+          'table' => 'node__field_departement',
+          'field' => 'entity_id',
+          'left_table' => 'node_field_data',
+          'left_field' => 'nid',
+          'operator' => '=',
+        );
+
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('field_dep', $join, 'node_field_data');
+        $query->addTable('node__field_departement', $rel, $join, 'field_dep');
+        $query->addWhere('3', 'field_dep.field_departement_target_id', get_term_departement(), '=');
+
+      } /*else {
+        $query->where[1]['conditions'][1]['value'] = [
+          'agenda',
+          'activite'
+        ];
+        }*/
+
+
+      if (!empty($quand)) {
+        switch ($quand) {
+          case 'now':
+            $date_deb = date('Y-m-d');
+            $date_fin = date('Y-m-d');
+            break;
+          case 'mercredi':
+            $date_deb = date('Y-m-d', strtotime('next wednesday'));
+            $date_fin = date('Y-m-d', strtotime('next wednesday'));
+            break;
+          case 'wd':
+            $date_deb = date('Y-m-d', strtotime('saturday'));
+            $date_fin = date('Y-m-d', strtotime('sunday'));
+            break;
+          case 'semaine':
+            if (date('Ymd') < date('Ymd', strtotime('monday'))) {
+              $date_deb = date('Y-m-d', strtotime('last monday'));
+            } else {
+              $date_deb = date('Y-m-d', strtotime('monday'));
+            }
+            $date_fin = date('Y-m-d', strtotime('sunday'));
+            break;
+          case 'date':
+            $date_deb = \Drupal::request()->get("date_debut");
+            $date_fin = \Drupal::request()->get("date_fin");
+            break;
+        }
+        if (empty($date_deb) && empty($date_fin)) {
+          $date_deb = date('Y-m-d');
+          $date_fin = date('Y-m-d');
+  //	      unset($query->where[4]["conditions"][2]);
+        }
+        if (!empty($date_fin)) {
+  //	      unset($query->where[4]["conditions"][3]);
+        }
+        $query->where[4]["conditions"] = [];
+
+
+        $nb_condition = count($query->where[4]["conditions"]);
+
+        $configuration = array(
+          'type' => 'LEFT',
+          'table' => 'paragraph__field_date_de_fin',
+          'field' => 'entity_id',
+          'left_table' => 'paragraphs_item_field_data_node__field_date',
+          'left_field' => 'id',
+          'operator' => '=',
+        );
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin', $join, 'paragraphs_item_field_data_node__field_date');
+        $query->addTable('paragraph__field_date_de_fin', $rel, $join, 'paragraph__field_date_de_fin');
+        $query->addWhere('4', 'paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value', [], '<>');
+
+        $configuration = array(
+          'type' => 'LEFT',
+          'table' => 'paragraph__field_date_de_debut',
+          'field' => 'entity_id',
+          'left_table' => 'paragraphs_item_field_data_node__field_date',
+          'left_field' => 'id',
+          'operator' => '=',
+        );
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut', $join, 'paragraphs_item_field_data_node__field_date');
+        $query->addTable('paragraph__field_date_de_debut', $rel, $join, 'paragraph__field_date_de_debut');
+        $query->addWhere('4', 'paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value', [], '<>');
+
+
+        if (!empty($date_deb) && !empty($date_fin)) {
+          $query->where[4]["conditions"][$nb_condition]["field"] = "DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d') <= '" . $date_deb . "'
+          OR (DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d') BETWEEN '" . $date_deb . "' and '" . $date_fin . "')";
+          $query->where[4]["conditions"][$nb_condition]["operator"] = 'formula';
+          $nb_condition++;
+          $query->where[4]["conditions"][$nb_condition]["field"] = "DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value, '%Y-%m-%d') >= DATE_FORMAT('" . $date_fin . "', '%Y-%m-%d')
+          OR (DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value, '%Y-%m-%d') BETWEEN '" . $date_deb . "' and '" . $date_fin . "')";
+          $query->where[4]["conditions"][$nb_condition]["operator"] = 'formula';
+
+        } else if (!empty($date_deb) && empty($date_fin)) {
+
+          $query->where[4]["conditions"][$nb_condition]["operator"] = "formula";
+
+          $query->where[4]["conditions"][$nb_condition]["field"] = "DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d') >= '" . $date_deb . "'
+            OR ('" . $date_deb . "' between DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d') and
+      DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value, '%Y-%m-%d'))";
+          unset($query->where[4]['conditions'][1]);
+
+        } else if (!empty($date_fin) && empty($date_deb)) {
+
+          $query->where[4]["conditions"][$nb_condition]["field"] = "DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value, '%Y-%m-%d') <= DATE_FORMAT('" . $date_fin . "', '%Y-%m-%d')
+          OR ('" . $date_fin . "' between DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d')
+          and DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value, '%Y-%m-%d'))";
+          $query->where[4]["conditions"][$nb_condition]["operator"] = "formula";
+          unset($query->where[4]['conditions'][1]);
+        } else if (empty($date_deb) && empty($date_fin)) {
+          //$query->where[4]["conditions"][$nb_condition]["field"] = "((DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d')>CURDATE()) or (CURDATE() BETWEEN DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d') and DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value, '%Y-%m-%d')))";
+
+          $query->where[4]["conditions"][$nb_condition]["field"] = $rule_search;
+
+          $query->where[4]["conditions"][$nb_condition]["operator"] = "formula";
+        }
+      } else {
+        $query->where[4]["conditions"] = [];
+        $nb_condition = count($query->where[4]["conditions"]);
+
+        $configuration = array(
+          'type' => 'LEFT',
+          'table' => 'paragraph__field_date_de_debut',
+          'field' => 'entity_id',
+          'left_table' => 'paragraphs_item_field_data_node__field_date',
+          'left_field' => 'id',
+          'operator' => '=',
+        );
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut', $join, 'paragraphs_item_field_data_node__field_date');
+        $query->addTable('paragraph__field_date_de_debut', $rel, $join, 'paragraph__field_date_de_debut');
+        $query->addWhere('4', 'paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value', [], '<>');
+
+        $configuration = array(
+          'type' => 'LEFT',
+          'table' => 'paragraph__field_date_de_fin',
+          'field' => 'entity_id',
+          'left_table' => 'paragraphs_item_field_data_node__field_date',
+          'left_field' => 'id',
+          'operator' => '=',
+        );
+        $join = \Drupal\views\Views::pluginManager('join')->createInstance('standard', $configuration);
+        $rel = $query->addRelationship('paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin', $join, 'paragraphs_item_field_data_node__field_date');
+        $query->addTable('paragraph__field_date_de_fin', $rel, $join, 'paragraph__field_date_de_fin');
+
+        //$query->where[4]["conditions"][$nb_condition]["field"] = "((DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d')>CURDATE()) or (CURDATE() BETWEEN DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_debut.field_date_de_debut_value, '%Y-%m-%d') and DATE_FORMAT(paragraphs_item_field_data_node__field_date__paragraph__field_date_de_fin.field_date_de_fin_value, '%Y-%m-%d')))";
+        $query->where[4]["conditions"][$nb_condition]["field"] = $rule_search;
+
+        $query->where[4]["conditions"][$nb_condition]["operator"] = "formula";
+
+      }
+
+
+      foreach ($query->where as $key => $where) {
+        if (!count($where['conditions'])) {
+          unset($query->where[$key]);
+        }
+      }
+    } catch(Exception $exception) {
+      drupal_set_message($exception->getMessage(), 'error');
+      return false;
+      //(new RedirectResponse('/404' ))->send();
+      //exit();
+    }
+  }
+  /** fin query recherche */
+
+
+  if ($view->current_display === 'search_agendas_activite') {
+  }
+
+
+}

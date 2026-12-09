@@ -1,0 +1,5 @@
+name: 'kidiklik_front_newsletter'
+type: module
+description: 'Kidiklik newsletter'
+core_version_requirement: ^8 || ^9
+package: 'Custom'
