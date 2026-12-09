@@ -51,3 +51,6 @@ web/robots.txt
 web/update.php
 web.config
 composer
+
+# Modules custom dans leur propre dépôt (kidiklik_modules)
+web/modules/custom/

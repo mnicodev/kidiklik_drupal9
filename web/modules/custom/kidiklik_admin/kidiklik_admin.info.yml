@@ -1,7 +1,0 @@
-name: 'kidiklik_admin'
-type: module
-description: 'Fonctionnalités admin kidiklik'
-core: 8.x
-core_version_requirement: ^8 || ^9
-package: 'Custom'
-version: '9.0'
