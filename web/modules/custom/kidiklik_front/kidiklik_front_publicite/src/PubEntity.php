@@ -90,16 +90,16 @@ class PubEntity {
 
     public function build()  {
         $rs = $this->query();
-        $database = \Drupal::database();
+        //$database = \Drupal::database();
 
         foreach ($rs as $item) {
           // Incrément atomique directement en base, sans charger le node,
           // sur le même principe que CompteurClickController::addClick().
-          $database->update('node__field_compteur_affichage')
+          /*$database->update('node__field_compteur_affichage')
             ->expression('field_compteur_affichage_value', 'field_compteur_affichage_value + 1')
             ->condition('entity_id', $item->nid)
             ->condition('deleted', 0)
-            ->execute();
+            ->execute();*/
 
           // Invalide le cache du node pour rafraîchir l'affichage.
           Cache::invalidateTags(['node:' . $item->nid]);
